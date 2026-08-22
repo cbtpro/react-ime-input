@@ -50,19 +50,19 @@ src/
 
 ## 抽取共享的合成 Hook
 
-`useIMEComposition` 接收去抖配置，返回合成状态引用和三个操作：开始合成、结束合成、提交最终值。
+`useIMEComposition` 是一个泛型状态机：它接收即时回调、去抖回调和可选的值转换函数，返回合成状态引用与三个操作。
 
 ```tsx
-type UseIMECompositionOptions<T> = {
+type UseIMECompositionOptions<T, D = T> = {
   debounce?: number
-  onDebouncedChange?: (value: T) => void
+  onChange?: (value: T) => void
+  onDebouncedChange?: (value: D) => void
+  toDebouncedValue?: (value: T) => D
 }
 
-export function useIMEComposition<T>({
-  debounce = 0,
-  onDebouncedChange,
-}: UseIMECompositionOptions<T>) {
+export function useIMEComposition<T, D = T>(options: UseIMECompositionOptions<T, D>) {
   const composingRef = useRef(false)
+  const pendingValueRef = useRef<T | undefined>(undefined)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const clearDebounce = () => {
@@ -72,28 +72,33 @@ export function useIMEComposition<T>({
 
   const startComposition = () => {
     composingRef.current = true
+    pendingValueRef.current = undefined
     clearDebounce()
   }
 
-  const endComposition = () => {
-    composingRef.current = false
-  }
-
-  const emitChange = (value: T, onChange?: (value: T) => void) => {
-    onChange?.(value)
-    clearDebounce()
-
-    if (!onDebouncedChange) return
-    if (!debounce) {
-      onDebouncedChange(value)
+  const handleChange = (value: T, nativeIsComposing = false) => {
+    if (composingRef.current || nativeIsComposing) {
+      pendingValueRef.current = value
       return
     }
-    timerRef.current = setTimeout(() => onDebouncedChange(value), debounce)
+    commit(value)
+  }
+
+  const endComposition = (...finalValue: [] | [T]) => {
+    composingRef.current = false
+    const value = finalValue.length ? finalValue[0] : pendingValueRef.current
+    pendingValueRef.current = undefined
+    if (value !== undefined) commit(value)
+  }
+
+  const commit = (value: T) => {
+    options.onChange?.(value)
+    // 清理旧任务后，仅对业务副作用去抖
   }
 
   useEffect(() => clearDebounce, [])
 
-  return { composingRef, startComposition, endComposition, emitChange }
+  return { composingRef, startComposition, handleChange, endComposition }
 }
 ```
 
@@ -104,12 +109,12 @@ export function useIMEComposition<T>({
 `IMEInput` 维护本地的 `inputValue`。它保证合成过程中的文本能正常显示，同时只在合成结束后将最终事件交给 `Form.Item` 注入的 `onChange`。
 
 ```tsx
-const { composingRef, startComposition, endComposition, emitChange } =
-  useIMEComposition<React.ChangeEvent<HTMLInputElement>>({
+const { startComposition, handleChange, endComposition } =
+  useIMEComposition<React.ChangeEvent<HTMLInputElement>, string>({
     debounce,
-    onDebouncedChange: onDebouncedChange
-      ? (event) => onDebouncedChange(event.target.value)
-      : undefined,
+    onChange,
+    onDebouncedChange,
+    toDebouncedValue: (event) => event.target.value,
   })
 
 <Input
@@ -120,18 +125,15 @@ const { composingRef, startComposition, endComposition, emitChange } =
     onCompositionStart?.(event)
   }}
   onCompositionEnd={(event) => {
-    endComposition()
     setInputValue(event.currentTarget.value)
-    emitChange(event as unknown as React.ChangeEvent<HTMLInputElement>, onChange)
+    endComposition(event as unknown as React.ChangeEvent<HTMLInputElement>)
     onCompositionEnd?.(event)
   }}
   onChange={(event) => {
     const isComposing = (event.nativeEvent as InputEvent).isComposing
     setInputValue(event.target.value)
 
-    if (!composingRef.current && !isComposing) {
-      emitChange(event, onChange)
-    }
+    handleChange(event, isComposing)
   }}
 />
 ```
@@ -153,33 +155,21 @@ const { composingRef, startComposition, endComposition, emitChange } =
 - `prefix`、`suffix`、`controls`
 - 其他 `InputNumberProps`
 
-合成期间组件暂存最后一次 `InputNumber` 的变化；结束时再统一提交。
+合成期间的临时值缓存与提交时机都由 Hook 处理，数字组件只负责连接 `InputNumber` 的事件。
 
 ```tsx
-const pendingValueRef = useRef<T | null | undefined>(undefined)
-
 <InputNumber<T>
   {...props}
   onCompositionStart={(event) => {
     startComposition()
-    pendingValueRef.current = undefined
     onCompositionStart?.(event)
   }}
   onCompositionEnd={(event) => {
     endComposition()
-
-    if (pendingValueRef.current !== undefined) {
-      emitChange(pendingValueRef.current, onChange)
-      pendingValueRef.current = undefined
-    }
     onCompositionEnd?.(event)
   }}
   onChange={(nextValue) => {
-    if (composingRef.current) {
-      pendingValueRef.current = nextValue
-      return
-    }
-    emitChange(nextValue, onChange)
+    handleChange(nextValue)
   }}
 />
 ```

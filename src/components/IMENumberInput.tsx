@@ -1,6 +1,5 @@
 import { InputNumber } from 'antd'
 import type { InputNumberProps } from 'antd'
-import { useRef } from 'react'
 import { useIMEComposition } from '../hooks/useIMEComposition'
 
 type NumericValue = string | number
@@ -26,9 +25,9 @@ export function IMENumberInput<T extends NumericValue = NumericValue>({
   onCompositionEnd,
   ...props
 }: IMENumberInputProps<T>) {
-  const pendingValueRef = useRef<T | null | undefined>(undefined)
-  const { composingRef, startComposition, endComposition, emitChange } = useIMEComposition<T | null>({
+  const { startComposition, handleChange, endComposition } = useIMEComposition<T | null>({
     debounce,
+    onChange,
     onDebouncedChange,
   })
 
@@ -37,25 +36,14 @@ export function IMENumberInput<T extends NumericValue = NumericValue>({
       {...props}
       onCompositionStart={(event) => {
         startComposition()
-        pendingValueRef.current = undefined
         onCompositionStart?.(event)
       }}
       onCompositionEnd={(event) => {
         endComposition()
-
-        // InputNumber 在合成期间产生的最后一个值，到这里才同步给 Form。
-        if (pendingValueRef.current !== undefined) {
-          emitChange(pendingValueRef.current, onChange)
-          pendingValueRef.current = undefined
-        }
         onCompositionEnd?.(event)
       }}
       onChange={(nextValue) => {
-        if (composingRef.current) {
-          pendingValueRef.current = nextValue
-          return
-        }
-        emitChange(nextValue, onChange)
+        handleChange(nextValue)
       }}
     />
   )

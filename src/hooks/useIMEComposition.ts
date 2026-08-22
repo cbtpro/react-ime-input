@@ -1,14 +1,26 @@
 import { useEffect, useRef } from 'react'
 
-type UseIMECompositionOptions<T> = {
+type UseIMECompositionOptions<T, D = T> = {
   debounce?: number
-  onDebouncedChange?: (value: T) => void
+  onChange?: (value: T) => void
+  onDebouncedChange?: (value: D) => void
+  toDebouncedValue?: (value: T) => D
 }
 
-/** 管理 IME 合成状态与去抖副作用，不关心底层使用 Input 还是 InputNumber。 */
-export function useIMEComposition<T>({ debounce = 0, onDebouncedChange }: UseIMECompositionOptions<T>) {
+/**
+ * 管理 IME 合成的通用状态机。
+ *
+ * 组件只需在原生事件中调用 startComposition、handleChange 和 endComposition，
+ * 不需要重复处理临时值缓存、去抖取消或提交时机。
+ */
+export function useIMEComposition<T, D = T>(options: UseIMECompositionOptions<T, D>) {
   const composingRef = useRef(false)
+  const pendingValueRef = useRef<T | undefined>(undefined)
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const optionsRef = useRef(options)
+
+  // 始终使用最新回调，避免异步计时器闭包持有旧 props。
+  optionsRef.current = options
 
   const clearDebounce = () => {
     if (timerRef.current) clearTimeout(timerRef.current)
@@ -17,26 +29,47 @@ export function useIMEComposition<T>({ debounce = 0, onDebouncedChange }: UseIME
 
   useEffect(() => clearDebounce, [])
 
-  const startComposition = () => {
-    composingRef.current = true
-    clearDebounce()
-  }
-
-  const endComposition = () => {
-    composingRef.current = false
-  }
-
-  const emitChange = (value: T, onChange?: (value: T) => void) => {
-    // 表单值始终即时提交，去抖只用于额外的业务副作用。
+  const commit = (value: T) => {
+    const { onChange, onDebouncedChange, debounce = 0, toDebouncedValue } = optionsRef.current
     onChange?.(value)
+
     clearDebounce()
     if (!onDebouncedChange) return
+
+    const debouncedValue = toDebouncedValue
+      ? toDebouncedValue(value)
+      : (value as unknown as D)
+
     if (!debounce) {
-      onDebouncedChange(value)
+      onDebouncedChange(debouncedValue)
       return
     }
-    timerRef.current = setTimeout(() => onDebouncedChange(value), debounce)
+
+    timerRef.current = setTimeout(() => {
+      optionsRef.current.onDebouncedChange?.(debouncedValue)
+    }, debounce)
   }
 
-  return { composingRef, startComposition, endComposition, emitChange }
+  const startComposition = () => {
+    composingRef.current = true
+    pendingValueRef.current = undefined
+    clearDebounce()
+  }
+
+  const handleChange = (value: T, nativeIsComposing = false) => {
+    if (composingRef.current || nativeIsComposing) {
+      pendingValueRef.current = value
+      return
+    }
+    commit(value)
+  }
+
+  const endComposition = (...finalValue: [] | [T]) => {
+    composingRef.current = false
+    const value = finalValue.length ? finalValue[0] : pendingValueRef.current
+    pendingValueRef.current = undefined
+    if (value !== undefined) commit(value)
+  }
+
+  return { composingRef, startComposition, handleChange, endComposition }
 }

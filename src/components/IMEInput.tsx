@@ -22,11 +22,15 @@ export function IMEInput({
   onDebouncedChange,
   ...props
 }: IMEInputProps) {
-  const { composingRef, startComposition, endComposition, emitChange } = useIMEComposition<React.ChangeEvent<HTMLInputElement>>({
+  const { composingRef, startComposition, handleChange, endComposition } = useIMEComposition<
+    React.ChangeEvent<HTMLInputElement>,
+    string
+  >({
     debounce,
-    onDebouncedChange: onDebouncedChange
-      ? (event) => onDebouncedChange(event.target.value)
-      : undefined,
+    onChange,
+    onDebouncedChange,
+    // 在创建计时器前提取字符串，避免延迟任务持有 SyntheticEvent。
+    toDebouncedValue: (event) => event.target.value,
   })
   const [inputValue, setInputValue] = useState(String(value ?? ''))
   const previousFormValue = useRef(value)
@@ -51,16 +55,14 @@ export function IMEInput({
         endComposition()
         setInputValue(event.currentTarget.value)
         // 不在合成中修改 value；仅在此处将已确认的文本同步给 Form。
-        emitChange(event as unknown as React.ChangeEvent<HTMLInputElement>, onChange)
+        endComposition(event as unknown as React.ChangeEvent<HTMLInputElement>)
         onCompositionEnd?.(event)
       }}
       onChange={(event) => {
         const isComposing = (event.nativeEvent as InputEvent).isComposing
         // 即使正在合成，也要更新本地显示值；否则受控 Input 会把候选词回写成旧值。
         setInputValue(event.target.value)
-        if (!composingRef.current && !isComposing) {
-          emitChange(event, onChange)
-        }
+        handleChange(event, isComposing)
       }}
     />
   )
