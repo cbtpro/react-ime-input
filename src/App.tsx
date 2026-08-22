@@ -3,10 +3,11 @@ import { Alert, Button, Card, Col, Divider, Form, Layout, Row, Space, Tag, Typog
 import { useState } from 'react'
 import { IMEInput } from './components/IMEInput'
 import { IMENumberInput } from './components/IMENumberInput'
+import { IMETextArea } from './components/IMETextArea'
 
 const { Title, Paragraph, Text } = Typography
 
-type FormValues = { name?: string; quantity?: string; amount?: string; remark?: string }
+type FormValues = { name?: string; quantity?: string; amount?: string; remark?: string; description?: string }
 
 export default function App() {
   const [form] = Form.useForm<FormValues>()
@@ -68,6 +69,16 @@ export default function App() {
                     showCount
                     debounce={500}
                     onDebouncedChange={setDebouncedRemark}
+                  />
+                </Form.Item>
+              </Col>
+              <Col span={24}>
+                <Form.Item name="description" label="详细说明">
+                  <IMETextArea
+                    autoSize={{ minRows: 3, maxRows: 6 }}
+                    placeholder="可连续使用拼音输入多段内容"
+                    showCount
+                    maxLength={200}
                   />
                 </Form.Item>
               </Col>

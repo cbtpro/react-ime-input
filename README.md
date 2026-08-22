@@ -1,8 +1,9 @@
 # React + Ant Design 中的 IME 安全输入组件
 
-这个示例演示如何在 React 与 Ant Design `Form` 中处理中文、日文、韩文等输入法的合成过程，并提供两个可复用组件：
+这个示例演示如何在 React 与 Ant Design `Form` 中处理中文、日文、韩文等输入法的合成过程，并提供可复用组件：
 
 - `IMEInput`：基于 Ant Design `Input` 的文本输入组件。
+- `IMETextArea`：基于 Ant Design `Input.TextArea` 的多行文本组件。
 - `IMENumberInput`：基于 Ant Design `InputNumber` 的数字输入组件。
 
 组件的设计原则是：合成中的内容只用于输入框显示；合成完成后的最终值才同步到表单和业务逻辑。
@@ -39,14 +40,17 @@ sequenceDiagram
 src/
 ├── components/
 │   ├── IMEInput.tsx
+│   ├── IMETextArea.tsx
 │   └── IMENumberInput.tsx
+├── hoc/
+│   └── withComposition.tsx
 ├── hooks/
 │   └── useIMEComposition.ts
 ├── App.tsx
 └── main.tsx
 ```
 
-`useIMEComposition` 管理两个组件共享的合成状态与去抖逻辑；两个组件只负责适配各自的 Ant Design 控件。
+`useIMEComposition` 管理所有组件共享的合成状态与去抖逻辑；`withComposition` 将该状态机适配给受控文本组件。
 
 ## 抽取共享的合成 Hook
 
@@ -104,45 +108,23 @@ export function useIMEComposition<T, D = T>(options: UseIMECompositionOptions<T,
 
 这里用 `useRef` 保存 `composingRef`，而不是 `useState`。合成状态只用于事件处理，不需要展示在 UI 上；使用 ref 可以避免额外渲染，并能在连续事件中立即读取到最新标记。
 
-## 编写文本输入组件
+## 使用 withComposition 扩展文本组件
 
-`IMEInput` 维护本地的 `inputValue`。它保证合成过程中的文本能正常显示，同时只在合成结束后将最终事件交给 `Form.Item` 注入的 `onChange`。
+`withComposition` 是一个高阶组件。它负责受控文本框的本地显示值、外部值同步和所有 IME 事件；业务组件只需要声明底层 Ant Design 控件。
 
 ```tsx
-const { startComposition, handleChange, endComposition } =
-  useIMEComposition<React.ChangeEvent<HTMLInputElement>, string>({
-    debounce,
-    onChange,
-    onDebouncedChange,
-    toDebouncedValue: (event) => event.target.value,
-  })
+export const IMEInput = withComposition<HTMLInputElement, InputProps>(Input)
 
-<Input
-  {...props}
-  value={inputValue}
-  onCompositionStart={(event) => {
-    startComposition()
-    onCompositionStart?.(event)
-  }}
-  onCompositionEnd={(event) => {
-    setInputValue(event.currentTarget.value)
-    endComposition(event as unknown as React.ChangeEvent<HTMLInputElement>)
-    onCompositionEnd?.(event)
-  }}
-  onChange={(event) => {
-    const isComposing = (event.nativeEvent as InputEvent).isComposing
-    setInputValue(event.target.value)
-
-    handleChange(event, isComposing)
-  }}
-/>
+export const IMETextArea = withComposition<HTMLTextAreaElement, TextAreaProps>(
+  Input.TextArea,
+)
 ```
 
-`InputEvent.isComposing` 与 `compositionstart/end` 的 ref 标记同时使用，可以更稳妥地处理不同浏览器的事件顺序。
+新增同类文本组件时，复用同一个 `withComposition` 调用即可。底层控件的原有 props 仍会保留；高阶组件仅扩展 `debounce` 与 `onDebouncedChange` 两个属性。
 
-组件还会监听来自 `Form` 的 `value` 更新，以支持 `resetFields`、`setFieldsValue` 等外部操作；合成期间不会用外部旧值覆盖正在输入的文本。
+`withComposition` 内部同时检查 `InputEvent.isComposing` 和 `compositionstart/end` 标记，支持 `Form.resetFields`、`setFieldsValue` 等外部更新，并避免合成期间回写旧值。
 
-完整代码见 [src/components/IMEInput.tsx](./src/components/IMEInput.tsx)。
+完整代码见 [src/hoc/withComposition.tsx](./src/hoc/withComposition.tsx)。
 
 ## 编写数字输入组件
 
