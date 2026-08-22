@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { useIMEComposition } from '../hooks/useIMEComposition'
+import { useIMEComposition } from './useIMEComposition'
 
 type TextLikeElement = HTMLInputElement | HTMLTextAreaElement
 

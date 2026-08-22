@@ -39,13 +39,12 @@ sequenceDiagram
 ```text
 src/
 ├── components/
+│   ├── composition/
+│   │   ├── useIMEComposition.ts
+│   │   └── withComposition.tsx
 │   ├── IMEInput.tsx
 │   ├── IMETextArea.tsx
 │   └── IMENumberInput.tsx
-├── hoc/
-│   └── withComposition.tsx
-├── hooks/
-│   └── useIMEComposition.ts
 ├── App.tsx
 └── main.tsx
 ```
@@ -124,7 +123,7 @@ export const IMETextArea = withComposition<HTMLTextAreaElement, TextAreaProps>(
 
 `withComposition` 内部同时检查 `InputEvent.isComposing` 和 `compositionstart/end` 标记，支持 `Form.resetFields`、`setFieldsValue` 等外部更新，并避免合成期间回写旧值。
 
-完整代码见 [src/hoc/withComposition.tsx](./src/hoc/withComposition.tsx)。
+完整代码见 [src/components/composition/withComposition.tsx](./src/components/composition/withComposition.tsx)。
 
 ## 编写数字输入组件
 

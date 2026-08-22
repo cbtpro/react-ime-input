@@ -1,6 +1,6 @@
 import { InputNumber } from 'antd'
 import type { InputNumberProps } from 'antd'
-import { useIMEComposition } from '../hooks/useIMEComposition'
+import { useIMEComposition } from './composition/useIMEComposition'
 
 type NumericValue = string | number
 
